@@ -108,10 +108,21 @@ TMDB, then Trakt popularity field. Scores and availability vary by add-on.
 - Windows with Windows PowerShell 5.1 or newer.
 - Stremio **5**, using `stremio-shell-ng.exe` and its WebView interface.
   Stremio 4, mobile, and TV apps are not supported.
-- [Node.js](https://nodejs.org/) **22 or newer**, with built-in WebSocket support.
-  The installer checks runtime capabilities. No npm packages are required.
+- The Windows x64 release includes Node.js 24.24.0 and its license.
+  Only source checkouts require [Node.js](https://nodejs.org/) **22 or newer**
+  with built-in WebSocket support. No npm packages are required.
 
 ## Install
+
+Download the [Windows x64 installer](https://github.com/asadkhalid-softdev/stremio-feature-patch/releases/download/v0.1.0/StremioFeaturePatch-0.1.0-win-x64.exe) and choose
+**Check setup**. If the check passes, choose **Apply patch**. Fully quit Stremio
+from the tray and reopen it using a patched shortcut. Keep the EXE to restore
+shortcuts later. This unsigned tool runs the same PowerShell script as the ZIP
+and installs a private runtime in `%LOCALAPPDATA%\StremioFilters\runtime`.
+Windows may show a publisher warning. See the [release](https://github.com/asadkhalid-softdev/stremio-feature-patch/releases/tag/v0.1.0)
+for the ZIP and SHA-256 checksums.
+
+### ZIP or source installation
 
 1. Download and extract this repository, or clone it:
 
@@ -126,7 +137,7 @@ TMDB, then Trakt popularity field. Scores and availability vary by add-on.
    appear in Discover, Library, and the player's subtitle menu.
 
 The installer detects Stremio from running processes, shortcuts, Windows install
-records, prior patch configuration, and standard install locations. It detects
+records, prior patch configuration, and standard install locations. Source builds detect
 Node.js from PATH and common installation locations. It downloads nothing.
 Administrator rights are normally unnecessary; modifying a system-wide shortcut
 may require them. If multiple Stremio installations are found, select one with
@@ -199,6 +210,18 @@ recovery and pagination requests.
   screenshots, environment files, and common credential files through `.gitignore`.
 
 ## Development and tests
+
+Build the Windows EXE, script ZIP and SHA-256 checksums in `dist` from a
+source checkout with Windows PowerShell, curl.exe and the .NET Framework 4.8 compiler.
+The build downloads the official Node.js ZIP into `dist`, checks its pinned SHA-256
+and bundles only node.exe and its license. The installer works offline.
+
+```bat
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File packaging\Build.ps1
+```
+
+Run `dist\StremioFeaturePatch-0.1.0-win-x64.exe --check` for a noninteractive
+preflight. Exit code 0 means detection and payload checks passed.
 
 No dependency installation is needed:
 

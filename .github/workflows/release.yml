@@ -1,0 +1,52 @@
+name: Windows release
+on:
+  push:
+    tags: ['v0.1.0']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/tags/v0.1.0'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build Windows packages
+        shell: powershell
+        run: ./packaging/Build.ps1
+      - name: Test bundled runtime and shortcut restoration on disposable runner
+        shell: pwsh
+        run: |
+          $base = 'dist/StremioFeaturePatch-0.1.0-win-x64'
+          Expand-Archive "$base.zip" -DestinationPath package
+          $tests = (Get-ChildItem tests/*.test.cjs).FullName
+          & ./package/runtime/node.exe --test @tests
+          if ($LASTEXITCODE) { throw 'Unit tests failed' }
+          $mock = "$env:LOCALAPPDATA\Programs\Stremio"
+          New-Item -ItemType Directory -Force $mock | Out-Null
+          New-Item -ItemType File "$mock\stremio-shell-ng.exe" | Out-Null
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          $check = Start-Process "$base.exe" -ArgumentList '--check' -PassThru -Wait
+          if ($check.ExitCode -ne 0) { throw 'Setup check failed' }
+          $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+          & $ps -NoProfile -ExecutionPolicy Bypass -File ./package/Patch-Stremio.ps1
+          if ($LASTEXITCODE) { throw 'Installation failed' }
+          $dir = "$env:LOCALAPPDATA\StremioFilters"
+          $config = Get-Content "$dir\config.json" -Raw | ConvertFrom-Json
+          if ($config.nodeExe -ne "$dir\runtime\node.exe") { throw 'Unexpected runtime path' }
+          if ((& $config.nodeExe -v) -ne 'v24.24.0') { throw 'Wrong runtime version' }
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Stremio.lnk'
+          if (!(Test-Path $link)) { throw 'Missing shortcut' }
+          & $ps -NoProfile -ExecutionPolicy Bypass -File ./package/Patch-Stremio.ps1 -Restore
+          if ($LASTEXITCODE -or (Test-Path $link)) { throw 'Restore failed' }
+      - name: Publish tested packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = (Get-ChildItem dist/StremioFeaturePatch-*,dist/SHA256SUMS.txt).FullName
+          gh release create v0.1.0 @files --verify-tag --title "Stremio Feature Patch 0.1.0 for Windows x64" --notes-file packaging/Release.md

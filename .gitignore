@@ -3,6 +3,7 @@
 /screenshots/
 /output/
 /artifacts/
+/dist/
 codex-clipboard-*
 *.har
 *.saz

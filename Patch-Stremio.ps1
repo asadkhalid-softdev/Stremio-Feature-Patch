@@ -72,11 +72,18 @@ try {
     if ($matches.Count -gt 1) { throw ("Multiple Stremio installations found. Select one using -StremioPath:`n" + ($matches -join "`n")) }
     $exe = $matches[0]
 
-    $nodeCandidates = @()
-    $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
-    if ($nodeCmd) { $nodeCandidates += $nodeCmd.Source }
-    foreach ($root in @($env:NVM_SYMLINK, (Join-Path $env:ProgramFiles 'nodejs'), (Join-Path $env:LOCALAPPDATA 'Programs\nodejs'))) {
-        if ($root) { $nodeCandidates += Join-Path $root 'node.exe' }
+    $runtime = Join-Path $PSScriptRoot 'runtime'
+    $bundled = Test-Path -LiteralPath $runtime -PathType Container
+    if ($bundled) {
+        $nodeCandidates = @(Join-Path $runtime 'node.exe')
+        if (!(Test-Path -LiteralPath "$runtime\LICENSE")) { throw 'Incomplete runtime. Download the release again.' }
+    } else {
+        $nodeCandidates = @()
+        $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
+        if ($nodeCmd) { $nodeCandidates += $nodeCmd.Source }
+        foreach ($root in @($env:NVM_SYMLINK, (Join-Path $env:ProgramFiles 'nodejs'), (Join-Path $env:LOCALAPPDATA 'Programs\nodejs'))) {
+            if ($root) { $nodeCandidates += Join-Path $root 'node.exe' }
+        }
     }
     $node = $null
     foreach ($candidate in $nodeCandidates | Select-Object -Unique) {
@@ -84,6 +91,7 @@ try {
         $capable = & $candidate -e "process.exit(typeof WebSocket==='function' && typeof fetch==='function' && typeof AbortSignal.timeout==='function' ? 0 : 1)" 2>$null
         if ($LASTEXITCODE -eq 0) { $node=$candidate; break }
     }
+    if (!$node -and $bundled) { throw 'Bundled Node.js could not run. Check that you have Windows x64 and a complete release.' }
     if (!$node) { throw 'A compatible Node.js runtime was not found. Install Node.js 22 or newer, then run this tool again.' }
     foreach ($name in @('hide-watched.js','library-filters.js','local-subtitles.js','launcher.cjs')) {
         $payload = Join-Path $PSScriptRoot "payload\$name"
@@ -116,6 +124,17 @@ try {
     }
     ConvertTo-Json -InputObject @($manifest) | Set-Content -LiteralPath $manifestPath -Encoding UTF8
     Stop-FilterHelper
+    if ($bundled) {
+        $runtimeDir = Join-Path $installDir 'runtime'
+        New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
+        $installedNode = Join-Path $runtimeDir 'node.exe'
+        if (!(Test-Path -LiteralPath $installedNode) -or
+            (Get-FileHash -LiteralPath $node).Hash -ne (Get-FileHash -LiteralPath $installedNode).Hash) {
+            Copy-Item -LiteralPath $node -Destination $installedNode -Force
+        }
+        Copy-Item -LiteralPath "$runtime\LICENSE" -Destination $runtimeDir -Force
+        $node = $installedNode
+    }
     foreach ($name in @('hide-watched.js','library-filters.js','local-subtitles.js','launcher.cjs')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot "payload\$name") -Destination (Join-Path $installDir $name) -Force
     }
